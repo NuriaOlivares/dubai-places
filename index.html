@@ -18,6 +18,7 @@ header{padding:18px 18px 6px}h1{margin:0;font-size:28px;font-weight:800;letter-s
 .stat{flex:1;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .stat b{font-size:22px;display:block}.stat span{font-size:12px;color:var(--mut)}
 .bar{padding:10px 18px;display:flex;gap:8px}
+input[type=search]{-webkit-appearance:none;appearance:none}
 input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 18px 8px;scrollbar-width:none}
 .chip{flex:none;border:0;background:var(--chip);color:var(--ink);border-radius:20px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer}
@@ -109,6 +110,7 @@ async function loadAll(){
   S.snap={places:{},events:{},areas:S.areas.slice()};
   S.places.forEach(function(p){S.snap.places[p.id]=JSON.stringify(rowOf(p))});
   S.events.forEach(function(e){S.snap.events[e.id]=JSON.stringify(eventRow(e))});
+  if(fixCoords())save();
  }catch(e){S.err="Could not load your data: "+(e&&e.message?e.message:e)}
  S.loading=false;render()}
 async function boot(){
@@ -153,7 +155,7 @@ function normLocs(p){if(Array.isArray(p.locs)&&p.locs.length)return p.locs;if(p.
 function locsOf(p){if(!Array.isArray(p.locs))p.locs=normLocs(p);return p.locs}
 function areasOf(p){var a=[];locsOf(p).forEach(function(l){if(l.area&&a.indexOf(l.area)<0)a.push(l.area)});return a}
 function showRows(p){var L=locsOf(p);return L.length>1||(L.length==1&&(L[0].note||L[0].avoid))}
-function mapsUrl(p,l){return(l&&l.maps)||("https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(p.name+" "+((l&&l.area)||"")+" UAE"))}
+function mapsUrl(p,l){var m=(l&&l.maps)||"";if(/^https?:\/\//i.test(m))return m;var c=coordsFromLink(m);if(c)return"https://www.google.com/maps/search/?api=1&query="+c[0]+","+c[1];return"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(p.name+" "+((l&&l.area)||"")+" UAE")}
 function mapsBtn(p){if(showRows(p))return"";return'<a class="btn" href="'+esc(mapsUrl(p,locsOf(p)[0]))+'" target="_blank" rel="noopener">Maps</a>'}
 function locRows(p){
  if(!showRows(p))return"";
@@ -172,7 +174,7 @@ function viewPlaces(){
  var aopts=["All"].concat(ar).map(function(a){return'<option value="'+esc(a)+'"'+(a==S.area?' selected':'')+'>'+(a=="All"?"All areas":esc(a))+'</option>'}).join("");
  var h='<header><h1>Dubai, saved</h1><div class="sub">Everything you want to see, in one place.</div></header>';
  if(AI)h+='<div class="bar" style="padding-bottom:0"><button class="btn p" style="width:100%;padding:12px" onclick="importSheet()">✨ Import places from a reel</button></div>';
- h+='<div class="bar"><input id="q" placeholder="Search places, cuisines" value="'+esc(S.q)+'" oninput="S.q=this.value;list()"><select id="ar" style="width:44%" onchange="S.area=this.value;list()">'+aopts+'</select><button class="btn" style="flex:none" onclick="areasSheet()" aria-label="Manage areas">⚙</button></div>';
+ h+='<div class="bar"><input id="q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Search name, tip, area, type" value="'+esc(S.q)+'" oninput="S.q=this.value;list()"><select id="ar" style="width:44%" onchange="S.area=this.value;list()">'+aopts+'</select><button class="btn" style="flex:none" onclick="areasSheet()" aria-label="Manage areas">⚙</button></div>';
  h+='<div class="chips"><button class="chip'+(S.near?' on':'')+'" onclick="nearMe()">📍 Near me</button>'+["All"].concat(CATS).map(function(c){return'<button class="chip'+(S.cat==c?' on':'')+'" onclick="S.cat=\''+c+'\';S.type=\'All\';render()">'+c+'</button>'}).join("")+'</div>';
  h+=typeRow();
  h+='<div class="bar" style="padding-top:0"><button class="chip hd'+(S.hideDone?' on':'')+'" onclick="S.hideDone=!S.hideDone;render()">'+(S.hideDone?'✓ ':'')+'Hide done</button>'+(nClosed()||S.showClosed?'<button class="chip" onclick="S.showClosed=!S.showClosed;render()">'+(S.showClosed?'← Back to list':'Closed ('+nClosed()+')')+'</button>':'')+'</div>';
@@ -182,18 +184,39 @@ function hav(la,ln){var R=6371,r=Math.PI/180,dl=(la-S.near.lat)*r,dn=(ln-S.near.
 function nearest(p){if(!S.near)return null;var b=null;locsOf(p).forEach(function(l){if(l.lat==null||l.lng==null)return;var d=hav(l.lat,l.lng);if(!b||d<b.d)b={d:d,loc:l}});return b}
 function dist(p){var n=nearest(p);return n?n.d:null}
 function distTag(p){if(!S.near)return"";var n=nearest(p);return n==null?'<span class="tag">no location</span>':'<span class="tag" style="background:var(--sun);color:#2a1a00">'+(n.d<10?n.d.toFixed(1):Math.round(n.d))+' km'+(locsOf(p).length>1&&n.loc.area?' \u2022 '+esc(n.loc.area):'')+'</span>'}
-function nearMe(){
- if(S.near){S.near=null;S.nmsg="";render();return}
+function geoErr(e){var c=e&&e.code;return c==1?"Location is blocked for this page. On iPhone, check Settings > Privacy & Security > Location Services > Safari Websites.":c==3?"Finding your location took too long. Try again.":"Could not get your location. Try again."}
+function locate(){
  if(!navigator.geolocation){S.nmsg="Location is not available on this device.";render();return}
  S.nmsg="Finding you…";render();
- navigator.geolocation.getCurrentPosition(function(pos){S.near={lat:pos.coords.latitude,lng:pos.coords.longitude};S.nmsg="";render()},function(){S.nmsg="Could not get your location. Allow location access for this page and try again.";render()},{enableHighAccuracy:false,timeout:10000,maximumAge:60000})}
-function coordsFromLink(u){if(!u)return null;var m=u.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||u.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)||u.match(/[?&](?:q|query|ll|destination)=(-?\d+\.\d+),(-?\d+\.\d+)/);return m?[+m[1],+m[2]]:null}
+ navigator.geolocation.getCurrentPosition(function(pos){S.near={lat:pos.coords.latitude,lng:pos.coords.longitude};S.nmsg="";render()},function(e){S.nmsg=geoErr(e);render()},{enableHighAccuracy:false,timeout:15000,maximumAge:30000})}
+function nearMe(){if(S.near){S.near=null;S.nmsg="";render();return}locate()}
+function llOk(a,b){return isFinite(a)&&isFinite(b)&&Math.abs(a)<=90&&Math.abs(b)<=180}
+function coordsFromLink(u){
+ if(!u)return null;var d=String(u).trim();try{d=decodeURIComponent(d)}catch(e){}
+ var N="(-?\\d+(?:\\.\\d+)?)";
+ var m=d.match(new RegExp("!3d"+N+"!4d"+N))||d.match(new RegExp("@"+N+","+N))||d.match(new RegExp("[?&](?:q|query|ll|center|destination|daddr|saddr)="+N+"\\s*,\\s*"+N))||d.match(new RegExp("/place/"+N+",\\s*"+N))||d.match(new RegExp("^"+N+"\\s*[,;\\s]\\s*"+N+"$"));
+ if(!m)return null;var a=parseFloat(m[1]),b=parseFloat(m[2]);return llOk(a,b)?[a,b]:null}
+function fixCoords(){var n=0;S.places.forEach(function(p){locsOf(p).forEach(function(l){var c=coordsFromLink(l.maps);if(c&&(l.lat!==c[0]||l.lng!==c[1])){l.lat=c[0];l.lng=c[1];n++}})});return n}
+function fold(s){return String(s==null?"":s).normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase()}
+function hay(p){var t=[p.name,p.cat,p.type,p.note,p.tip];locsOf(p).forEach(function(l){t.push(l.area,l.note)});return fold(t.filter(function(x){return x}).join(" "))}
+function clearFilters(){S.cat="All";S.type="All";S.area="All";S.hideDone=false;render()}
 function list(){
- var q=S.q.toLowerCase();
- var r=S.places.filter(function(p){return(S.showClosed?!!p.closed:live(p))&&(S.cat=="All"||p.cat==S.cat)&&(S.area=="All"||areasOf(p).indexOf(S.area)>-1)&&(S.type=="All"||p.type==S.type)&&(!S.hideDone||!p.done)&&(!q||(p.name+areasOf(p).join(" ")+p.type+p.note).toLowerCase().indexOf(q)>-1)});
+ var toks=fold(S.q).split(/\s+/).filter(Boolean);
+ var r=S.places.filter(function(p){
+  if(!(S.showClosed?!!p.closed:live(p)))return false;
+  if(S.cat!="All"&&p.cat!=S.cat)return false;
+  if(S.area!="All"&&areasOf(p).indexOf(S.area)<0)return false;
+  if(S.type!="All"&&p.type!=S.type)return false;
+  if(S.hideDone&&p.done)return false;
+  if(toks.length){var h=hay(p);for(var i=0;i<toks.length;i++)if(h.indexOf(toks[i])<0)return false}
+  return true});
  if(S.near)r.sort(function(a,b){var x=dist(a),y=dist(b);return(x==null)-(y==null)||x-y});
- var msg=S.nmsg?'<div class="empty" style="padding:6px 0">'+esc(S.nmsg)+'</div>':S.near?'<div class="meta" style="padding:0 2px 4px">Sorted by straight-line distance from you.</div>':'';
- document.getElementById("list").innerHTML=msg+(r.length?r.map(card).join(""):'<div class="empty">Nothing here yet. Tap + to save a place.</div>')}
+ var filt=S.cat!="All"||S.area!="All"||S.type!="All"||S.hideDone,sm='style="padding:3px 8px;font-size:12px"',head="";
+ if(S.nmsg)head+='<div class="empty" style="padding:6px 0">'+esc(S.nmsg)+'</div>';
+ if(S.near){var nl=r.filter(function(p){return dist(p)==null}).length;
+  head+='<div class="meta" style="padding:0 2px 6px">Sorted by straight-line distance from you.'+(nl?' '+nl+(nl==1?' place has':' places have')+' no coordinates and '+(nl==1?'is':'are')+' listed last.':'')+' <button class="btn" '+sm+' onclick="locate()">Update location</button></div>'}
+ if(toks.length||filt)head+='<div class="meta" style="padding:0 2px 6px">'+r.length+(r.length==1?' result':' results')+(filt?' <button class="btn" '+sm+' onclick="clearFilters()">Clear filters</button>':'')+'</div>';
+ document.getElementById("list").innerHTML=head+(r.length?r.map(card).join(""):'<div class="empty">'+(toks.length||filt?'No places match.':'Nothing here yet. Tap + to save a place.')+'</div>')}
 
 function nDrafts(){return S.places.filter(function(p){return p.draft&&!p.closed}).length}
 function approve(id){var p=pl(id);if(p){delete p.draft;save();render()}}
@@ -280,7 +303,7 @@ function locsHtml(){
  return FL.map(function(l,i){
   var nw=l.area==="__new";
   var opts='<option value="">No area</option>'+ar.map(function(a){return'<option value="'+esc(a)+'"'+(a==l.area?' selected':'')+'>'+esc(a)+'</option>'}).join("")+'<option value="__new"'+(nw?' selected':'')+'>+ New area…</option>';
-  return'<div class="card" style="padding:10px;display:grid;gap:8px"><div class="row" style="align-items:center"><b style="font-size:14px">Location '+(i+1)+'</b>'+(FL.length>1?'<button type="button" class="btn d" onclick="rmLoc('+i+')">Remove</button>':'')+'</div><select onchange="locArea('+i+',this.value)">'+opts+'</select>'+(nw?'<input placeholder="New area name" value="'+esc(l.newArea||"")+'" oninput="FL['+i+'].newArea=this.value">':'')+'<input placeholder="Google Maps link (long links give distance)" value="'+esc(l.maps)+'" oninput="FL['+i+'].maps=this.value"><input placeholder="Note, e.g. best branch" value="'+esc(l.note)+'" oninput="FL['+i+'].note=this.value"><label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px"><input type="checkbox" style="width:auto"'+(l.avoid?' checked':'')+' onchange="FL['+i+'].avoid=this.checked"> Not recommended</label></div>'}).join("")}
+  return'<div class="card" style="padding:10px;display:grid;gap:8px"><div class="row" style="align-items:center"><b style="font-size:14px">Location '+(i+1)+'</b>'+(FL.length>1?'<button type="button" class="btn d" onclick="rmLoc('+i+')">Remove</button>':'')+'</div><select onchange="locArea('+i+',this.value)">'+opts+'</select>'+(nw?'<input placeholder="New area name" value="'+esc(l.newArea||"")+'" oninput="FL['+i+'].newArea=this.value">':'')+'<input placeholder="Google Maps link or coordinates" value="'+esc(l.maps)+'" oninput="FL['+i+'].maps=this.value"><div class="meta" style="font-size:12px">Short links (maps.app.goo.gl) have no coordinates, so Near me skips them. Paste the long link from your browser instead, or coordinates like 25.2048, 55.2708.</div><input placeholder="Note, e.g. best branch" value="'+esc(l.note)+'" oninput="FL['+i+'].note=this.value"><label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px"><input type="checkbox" style="width:auto"'+(l.avoid?' checked':'')+' onchange="FL['+i+'].avoid=this.checked"> Not recommended</label></div>'}).join("")}
 function drawLocs(){var e=document.getElementById("locs");if(e)e.innerHTML=locsHtml()}
 function addLoc(){FL.push(blankLoc());drawLocs()}
 function rmLoc(i){FL.splice(i,1);drawLocs()}
