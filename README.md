@@ -9,12 +9,13 @@ A personal web app that gathers the places I want to visit in Dubai and the UAE 
 - **Places by category:** Restaurants, Cafés, Activities, Getaways, Beaches, Shopping and Nightlife, with a second level of types (cuisine, "Cheap", "Day trip"...).
 - **Several locations per place:** for franchises with the same name in different areas. Each location has its own area, Google Maps link, note and a "Not recommended" flag.
 - **Configurable areas:** filter by area, plus a screen to add, rename (merges if the name already exists) and delete areas.
+- **Search** looks at name, category, type, area, note, tip and location notes. Several words must all match, and accents don't matter.
 - **Creator's tip and link to the post** saved with each place, so I remember why I saved it.
 - **Drafts:** anything added as a draft waits in its own tab until I approve it, and stays out of the rest of the app.
 - **Rating when marking "Been":** 👍 loved it, 😐 it was ok, 👎 not for me.
 - **Guests tab:** a shortlist of things to do when family or friends visit.
 - **Calendar:** plan a saved place or a free-form plan on a date.
-- **Near me:** sorts by distance using the phone's location (needs long Maps links that contain coordinates).
+- **Near me:** sorts by straight-line distance using the phone's location, using the closest branch for franchises. It needs coordinates: paste a long Maps link or coordinates like `25.2048, 55.2708` in a location. Places without coordinates are listed last, and a note says how many.
 - **Closed:** "Mark as closed" moves a place out of the main list into a Closed section, where it can be restored or deleted.
 - **Backup:** an "Export backup" button that gives all the data as JSON to copy.
 - **Login** with email and password.
@@ -88,7 +89,7 @@ Edit `index.html` on GitHub (pencil icon), paste the new version and commit. On 
 ## Known limitations
 
 - **Supabase free plan:** the project pauses after a week without activity and has to be reactivated from the dashboard.
-- **Short Maps links** (`maps.app.goo.gl`) don't contain coordinates, so those locations are left out of the "Near me" ordering. Long links with `@lat,lng` work.
+- **Short Maps links** (`maps.app.goo.gl`) don't contain coordinates, so those locations are listed last in "Near me". Long links, or pasted coordinates, work. Getting coordinates automatically needs the Google Places step in the roadmap.
 - **No automatic closed-place or opening-hours check:** the "Closed" status is manual.
 - **No import from TikTok or Instagram** in this version.
 
