@@ -174,16 +174,27 @@ function viewPlaces(){
  var aopts=["All"].concat(ar).map(function(a){return'<option value="'+esc(a)+'"'+(a==S.area?' selected':'')+'>'+(a=="All"?"All areas":esc(a))+'</option>'}).join("");
  var h='<header><h1>Dubai, saved</h1><div class="sub">Everything you want to see, in one place.</div></header>';
  if(AI)h+='<div class="bar" style="padding-bottom:0"><button class="btn p" style="width:100%;padding:12px" onclick="importSheet()">✨ Import places from a reel</button></div>';
- h+='<div class="bar"><input id="q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Search name, tip, area, type" value="'+esc(S.q)+'" oninput="S.q=this.value;list()"><select id="ar" style="width:44%" onchange="S.area=this.value;list()">'+aopts+'</select><button class="btn" style="flex:none" onclick="areasSheet()" aria-label="Manage areas">⚙</button></div>';
+ h+='<div class="bar"><input id="q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Search name, tip, area, type" value="'+esc(S.q)+'" oninput="qCommit(this)" onchange="qCommit(this)" onsearch="qCommit(this)" onblur="qCommit(this)" onkeydown="qKey(event,this)"><select id="ar" style="width:44%" onchange="S.area=this.value;list()">'+aopts+'</select><button class="btn" style="flex:none" onclick="areasSheet()" aria-label="Manage areas">⚙</button></div>';
  h+='<div class="chips"><button class="chip'+(S.near?' on':'')+'" onclick="nearMe()">📍 Near me</button>'+["All"].concat(CATS).map(function(c){return'<button class="chip'+(S.cat==c?' on':'')+'" onclick="S.cat=\''+c+'\';S.type=\'All\';render()">'+c+'</button>'}).join("")+'</div>';
  h+=typeRow();
  h+='<div class="bar" style="padding-top:0"><button class="chip hd'+(S.hideDone?' on':'')+'" onclick="S.hideDone=!S.hideDone;render()">'+(S.hideDone?'✓ ':'')+'Hide done</button>'+(nClosed()||S.showClosed?'<button class="chip" onclick="S.showClosed=!S.showClosed;render()">'+(S.showClosed?'← Back to list':'Closed ('+nClosed()+')')+'</button>':'')+'</div>';
  h+='<div class="list" id="list"></div><div class="empty" style="padding-bottom:6px"><button class="btn" onclick="exportData()">Export backup</button> <button class="btn" onclick="signOut()">Sign out</button></div><button class="fab" onclick="addSheet()" aria-label="Add place">+</button>';
  return h}
 function hav(la,ln){var R=6371,r=Math.PI/180,dl=(la-S.near.lat)*r,dn=(ln-S.near.lng)*r,a=Math.sin(dl/2)*Math.sin(dl/2)+Math.cos(S.near.lat*r)*Math.cos(la*r)*Math.sin(dn/2)*Math.sin(dn/2);return 2*R*Math.asin(Math.sqrt(a))}
-function nearest(p){if(!S.near)return null;var b=null;locsOf(p).forEach(function(l){if(l.lat==null||l.lng==null)return;var d=hav(l.lat,l.lng);if(!b||d<b.d)b={d:d,loc:l}});return b}
+var AREA_XY={"dubai marina":[25.0805,55.1403],"marina":[25.0805,55.1403],"jbr":[25.0780,55.1330],"jumeirah beach residence":[25.0780,55.1330],"jlt":[25.0690,55.1450],"jumeirah lake towers":[25.0690,55.1450],"palm jumeirah":[25.1124,55.1390],"the palm":[25.1124,55.1390],"bluewaters":[25.0800,55.1200],"internet city":[25.0950,55.1600],"media city":[25.0950,55.1550],"the greens":[25.0900,55.1800],"emirates hills":[25.0750,55.1650],"arabian ranches":[25.0500,55.2600],"jebel ali":[25.0100,55.0600],"al barsha":[25.1130,55.2000],"barsha":[25.1130,55.2000],"dubai hills":[25.1100,55.2450],"umm suqeim":[25.1480,55.2000],"al quoz":[25.1400,55.2300],"jumeirah":[25.2000,55.2450],"al wasl":[25.2000,55.2400],"business bay":[25.1850,55.2650],"downtown":[25.1972,55.2744],"downtown dubai":[25.1972,55.2744],"city walk":[25.2080,55.2630],"difc":[25.2100,55.2790],"la mer":[25.2330,55.2600],"satwa":[25.2250,55.2680],"al satwa":[25.2250,55.2680],"meydan":[25.1650,55.3000],"karama":[25.2430,55.3000],"al karama":[25.2430,55.3000],"bur dubai":[25.2500,55.3000],"al fahidi":[25.2635,55.2975],"deira":[25.2700,55.3150],"creek harbour":[25.2000,55.3450],"festival city":[25.2230,55.3550],"mirdif":[25.2200,55.4200],"sharjah":[25.3463,55.4209],"ajman":[25.4052,55.5136],"umm al quwain":[25.5650,55.5550],"ras al khaimah":[25.7895,55.9432],"rak":[25.7895,55.9432],"jebel jais":[25.9500,56.1500],"hatta":[24.8000,56.1200],"fujairah":[25.1288,56.3265],"khor fakkan":[25.3400,56.3600],"abu dhabi":[24.4539,54.3773],"saadiyat":[24.5400,54.4300],"yas island":[24.4880,54.6050],"al ain":[24.2075,55.7447]};
+var AXY={};
+function areaXY(a){
+ if(!a)return null;if(AXY[a]!==undefined)return AXY[a];
+ var pts=[];S.places.forEach(function(p){locsOf(p).forEach(function(l){if(l.area==a&&l.lat!=null&&l.lng!=null)pts.push(l)})});
+ var r=null;
+ if(pts.length){r=[pts.reduce(function(t,l){return t+l.lat},0)/pts.length,pts.reduce(function(t,l){return t+l.lng},0)/pts.length]}
+ else{var k=fold(a).replace(/[^a-z0-9]+/g," ").trim();
+  if(AREA_XY[k])r=AREA_XY[k];
+  else{var best=null;for(var key in AREA_XY){if((" "+k+" ").indexOf(" "+key+" ")>-1&&(!best||key.length>best.length))best=key}if(best)r=AREA_XY[best]}}
+ AXY[a]=r;return r}
+function nearest(p){if(!S.near)return null;var b=null;locsOf(p).forEach(function(l){var la=l.lat,ln=l.lng,ap=false;if(la==null||ln==null){var c=areaXY(l.area);if(!c)return;la=c[0];ln=c[1];ap=true}var d=hav(la,ln);if(!b||d<b.d)b={d:d,loc:l,approx:ap}});return b}
 function dist(p){var n=nearest(p);return n?n.d:null}
-function distTag(p){if(!S.near)return"";var n=nearest(p);return n==null?'<span class="tag">no location</span>':'<span class="tag" style="background:var(--sun);color:#2a1a00">'+(n.d<10?n.d.toFixed(1):Math.round(n.d))+' km'+(locsOf(p).length>1&&n.loc.area?' \u2022 '+esc(n.loc.area):'')+'</span>'}
+function distTag(p){if(!S.near)return"";var n=nearest(p);if(n==null)return'<span class="tag">no location</span>';var t=n.approx?'≈ '+(n.d<1?'&lt;1':Math.round(n.d))+' km':(n.d<10?n.d.toFixed(1):Math.round(n.d))+' km';return'<span class="tag" title="'+(n.approx?'Approximate, from the area':'')+'" style="background:var(--sun);color:#2a1a00">'+t+(locsOf(p).length>1&&n.loc.area?' • '+esc(n.loc.area):'')+'</span>'}
 function geoErr(e){var c=e&&e.code;return c==1?"Location is blocked for this page. On iPhone, check Settings > Privacy & Security > Location Services > Safari Websites.":c==3?"Finding your location took too long. Try again.":"Could not get your location. Try again."}
 function locate(){
  if(!navigator.geolocation){S.nmsg="Location is not available on this device.";render();return}
@@ -199,8 +210,11 @@ function coordsFromLink(u){
 function fixCoords(){var n=0;S.places.forEach(function(p){locsOf(p).forEach(function(l){var c=coordsFromLink(l.maps);if(c&&(l.lat!==c[0]||l.lng!==c[1])){l.lat=c[0];l.lng=c[1];n++}})});return n}
 function fold(s){return String(s==null?"":s).normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase()}
 function hay(p){var t=[p.name,p.cat,p.type,p.note,p.tip];locsOf(p).forEach(function(l){t.push(l.area,l.note)});return fold(t.filter(function(x){return x}).join(" "))}
+function qCommit(el){S.q=el.value;list()}
+function qKey(e,el){if(e.key==="Enter"||e.keyCode===13){e.preventDefault();qCommit(el);el.blur()}}
 function clearFilters(){S.cat="All";S.type="All";S.area="All";S.hideDone=false;render()}
 function list(){
+ AXY={};
  var toks=fold(S.q).split(/\s+/).filter(Boolean);
  var r=S.places.filter(function(p){
   if(!(S.showClosed?!!p.closed:live(p)))return false;
@@ -213,8 +227,8 @@ function list(){
  if(S.near)r.sort(function(a,b){var x=dist(a),y=dist(b);return(x==null)-(y==null)||x-y});
  var filt=S.cat!="All"||S.area!="All"||S.type!="All"||S.hideDone,sm='style="padding:3px 8px;font-size:12px"',head="";
  if(S.nmsg)head+='<div class="empty" style="padding:6px 0">'+esc(S.nmsg)+'</div>';
- if(S.near){var nl=r.filter(function(p){return dist(p)==null}).length;
-  head+='<div class="meta" style="padding:0 2px 6px">Sorted by straight-line distance from you.'+(nl?' '+nl+(nl==1?' place has':' places have')+' no coordinates and '+(nl==1?'is':'are')+' listed last.':'')+' <button class="btn" '+sm+' onclick="locate()">Update location</button></div>'}
+ if(S.near){var nl=r.filter(function(p){return dist(p)==null}).length,na=r.filter(function(p){var n=nearest(p);return n&&n.approx}).length;
+  head+='<div class="meta" style="padding:0 2px 6px">Sorted by straight-line distance from you.'+(na?' ≈ means approximate, placed by the area ('+na+').':'')+(nl?' '+nl+(nl==1?' place has':' places have')+' no location and '+(nl==1?'is':'are')+' listed last.':'')+' <button class="btn" '+sm+' onclick="locate()">Update location</button></div>'}
  if(toks.length||filt)head+='<div class="meta" style="padding:0 2px 6px">'+r.length+(r.length==1?' result':' results')+(filt?' <button class="btn" '+sm+' onclick="clearFilters()">Clear filters</button>':'')+'</div>';
  document.getElementById("list").innerHTML=head+(r.length?r.map(card).join(""):'<div class="empty">'+(toks.length||filt?'No places match.':'Nothing here yet. Tap + to save a place.')+'</div>')}
 
@@ -333,6 +347,7 @@ function addEv(){
  S.sel=d;S.month=new Date(d+"T12:00");S.tab="cal";render()}
 
 function render(){
+ AXY={};
  if(!S.user||S.loading){document.getElementById("app").innerHTML=viewLogin();return}
  var h=S.tab=="places"?viewPlaces():S.tab=="guests"?viewGuests():S.tab=="drafts"?viewDrafts():viewCal();
  h+='<nav>'+[["places","📍","Places"],["guests","👨‍👩‍👧","Guests"],["drafts","📥","Drafts"],["cal","🗓️","Calendar"]].map(function(t){return'<button class="'+(S.tab==t[0]?'on':'')+'" onclick="S.tab=\''+t[0]+'\';render();window.scrollTo(0,0)"><i>'+t[1]+'</i>'+t[2]+(t[0]=="drafts"&&nDrafts()?' ('+nDrafts()+')':'')+'</button>'}).join("")+'</nav>';
