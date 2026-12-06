@@ -45,7 +45,7 @@ Each item in `locs` has the shape `{ area, maps, lat, lng, note, avoid }`.
 
 The old `area`, `maps`, `lat` and `lng` columns on `places` still exist for compatibility. `setup.sql` migrates them into `locs`.
 
-Map tiles come from OpenStreetMap through Leaflet (no key needed). That is fine for personal use; OSM's tile policy asks for light use only.
+Map tiles are CARTO Voyager (light) and CARTO Dark Matter (dark), built on OpenStreetMap data and shown with Leaflet. No key is needed. CARTO's free basemaps are meant for light, non-commercial use and require the attribution shown on the map.
 
 ## Setup
 
